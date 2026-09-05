@@ -1,0 +1,734 @@
+/*
+ * Interface tokens.
+ *
+ * This is an instrument, not a page: the design job is to disappear behind the
+ * simulation and make every physical quantity legible at a glance. That drives
+ * the whole system — dense spacing, one signal colour used sparingly, and a
+ * monospace face on every number so values do not jitter as they update sixty
+ * times a second.
+ */
+:root {
+  /* Cold steel neutrals: a trace of blue chroma through the whole ramp, so
+     nothing reads as the flat "default grey" of an unconsidered palette. */
+  --surface-0: #12151a;
+  --surface-1: #191d24;
+  --surface-2: #212731;
+  --surface-3: #2b323e;
+  --hairline: #333b47;
+  --hairline-soft: #262d37;
+
+  --ink: #e7ecf3;
+  --ink-muted: #98a4b4;
+  --ink-dim: #6a7686;
+
+  /* One accent, amber, the colour of instrumentation. It marks exactly three
+     things: the active tool, the current selection, and a live value. */
+  --accent: #ffb547;
+  --accent-ink: #1a1206;
+  --accent-quiet: rgba(255, 181, 71, 0.13);
+  --accent-line: rgba(255, 181, 71, 0.4);
+
+  --danger: #ff6f5b;
+  --ok: #6fd08c;
+
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --dur-instant: 110ms;
+  --dur-fast: 160ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', monospace;
+
+  --rail: 52px;
+  --panel: 268px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface-0);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+#viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#hud > * {
+  pointer-events: auto;
+}
+
+/* --------------------------------------------------------------- surfaces */
+
+.panel {
+  background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  backdrop-filter: blur(14px) saturate(1.1);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 12px 32px -12px rgba(0, 0, 0, 0.7);
+}
+
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.panel__meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel__body {
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------------------- rail */
+
+.rail {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  bottom: 12px;
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  overflow: visible;
+}
+
+.rail__mark {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+
+.rail__sep {
+  height: 1px;
+  background: var(--hairline-soft);
+  margin: 4px 6px;
+}
+
+.tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-instant) linear,
+    color var(--dur-instant) linear,
+    border-color var(--dur-instant) linear;
+}
+
+.tool:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.tool[aria-pressed='true'] {
+  background: var(--accent-quiet);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.tool:focus-visible,
+.chip:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tool__key {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.tool[aria-pressed='true'] .tool__key {
+  color: var(--accent-line);
+}
+
+/* Tooltips: the rail is icon-only, so the label has to be one hover away. */
+.tool::after {
+  content: attr(data-label);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  translate: -6px -50%;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out);
+  z-index: 30;
+}
+
+.tool:hover::after {
+  opacity: 1;
+  translate: 0 -50%;
+}
+
+/* ---------------------------------------------------------------- palette */
+
+.palette {
+  position: absolute;
+  top: 12px;
+  left: calc(var(--rail) + 22px);
+  width: var(--panel);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  animation: slide-in var(--dur-fast) var(--ease-out);
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background var(--dur-instant) linear,
+    color var(--dur-instant) linear,
+    border-color var(--dur-instant) linear;
+}
+
+.chip:hover {
+  color: var(--ink);
+  border-color: var(--surface-3);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--accent-quiet);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.chip__swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.card {
+  display: grid;
+  gap: 4px;
+  padding: 9px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--dur-instant) linear,
+    border-color var(--dur-instant) linear;
+}
+
+.card:hover {
+  border-color: var(--surface-3);
+  color: var(--ink);
+}
+
+.card[aria-pressed='true'] {
+  background: var(--accent-quiet);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.card__icon {
+  color: currentColor;
+}
+
+.card__label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+
+/* -------------------------------------------------------------- inspector */
+
+.dock {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 292px;
+  max-height: calc(100% - 92px);
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.readout {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+
+.readout dt {
+  font-size: 11px;
+  color: var(--ink-dim);
+  letter-spacing: 0.02em;
+}
+
+.readout dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-align: right;
+}
+
+.readout dd em {
+  font-style: normal;
+  color: var(--ink-dim);
+  font-size: 10.5px;
+  margin-left: 3px;
+}
+
+.bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width var(--dur-fast) var(--ease-out);
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+}
+
+.field__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field__label {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.field__value {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+input[type='range']::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface-1);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface-1);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* -------------------------------------------------------------- transport */
+
+.transport {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur-instant) linear,
+    color var(--dur-instant) linear;
+}
+
+.btn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.btn--on {
+  background: var(--accent-quiet);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.btn--icon {
+  padding: 0;
+  width: 32px;
+  justify-content: center;
+}
+
+.sep {
+  width: 1px;
+  height: 20px;
+  background: var(--hairline-soft);
+  margin: 0 3px;
+}
+
+select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ----------------------------------------------------------------- status */
+
+.status {
+  position: absolute;
+  left: calc(var(--rail) + 22px);
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+.status b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.status .warn {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ toast */
+
+.toasts {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  color: var(--ink);
+  animation: toast-in var(--dur-fast) var(--ease-out);
+}
+
+.toast--warn {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--hairline));
+  color: var(--danger);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  translate: 0 -6px;
+  transition:
+    opacity 110ms linear,
+    translate 110ms linear;
+}
+
+/* ------------------------------------------------------------------- help */
+
+.help {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 11, 14, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.help__sheet {
+  width: min(640px, calc(100% - 48px));
+  max-height: 78vh;
+  overflow-y: auto;
+  padding: 22px 24px 24px;
+}
+
+.help h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.help__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px 28px;
+  margin-top: 18px;
+}
+
+.help__grid section {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.help h3 {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+
+.help dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.help dt {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.help dd {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+/* ---------------------------------------------------------------- utility */
+
+.loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: var(--surface-0);
+  color: var(--ink-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  z-index: 100;
+}
+
+.loading__bar {
+  width: 132px;
+  height: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.loading__bar i {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--accent);
+  animation: sweep 1.1s var(--ease-out) infinite;
+}
+
+@keyframes sweep {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 330% 0;
+  }
+}
+
+.error {
+  max-width: 520px;
+  text-align: center;
+  color: var(--danger);
+  font-family: var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* The rail and dock are unusable below tablet width; the viewport still is. */
+@media (max-width: 860px) {
+  .dock {
+    display: none;
+  }
+  .palette {
+    max-width: calc(100vw - var(--rail) - 34px);
+  }
+}
