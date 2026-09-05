@@ -4,6 +4,7 @@ import { Simulation, type Entity } from '@/sim/Simulation.ts';
 import { DamageSystem } from '@/sim/systems/DamageSystem.ts';
 import { DebrisSystem } from '@/sim/systems/DebrisSystem.ts';
 import { ForceFieldSystem } from '@/sim/systems/ForceFieldSystem.ts';
+import { AirSystem } from '@/sim/systems/AirSystem.ts';
 import { FractureSystem } from '@/sim/systems/FractureSystem.ts';
 import { StructureSystem } from '@/sim/systems/StructureSystem.ts';
 import { VehicleSystem, type Vehicle } from '@/sim/systems/VehicleSystem.ts';
@@ -24,6 +25,7 @@ import { phenomena } from '@/phenomena/Phenomenon.ts';
 export class Headless {
   readonly structure: StructureSystem;
   readonly fields: ForceFieldSystem;
+  readonly air: AirSystem;
   readonly damage: DamageSystem;
   readonly fracture: FractureSystem;
   readonly debris: DebrisSystem;
@@ -33,6 +35,7 @@ export class Headless {
   private constructor(readonly sim: Simulation) {
     this.structure = new StructureSystem(sim);
     this.fields = new ForceFieldSystem(sim);
+    this.air = new AirSystem(sim);
     this.damage = new DamageSystem(sim);
     this.fracture = new FractureSystem(sim);
     this.debris = new DebrisSystem(sim);

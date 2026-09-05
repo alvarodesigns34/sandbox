@@ -31,8 +31,8 @@ de construcción es de las primeras cosas que se echan de menos.
 - **Fuego**: propagación por contacto entre materiales inflamables, con
   reducción progresiva de la resistencia. Encaja como sistema que guarda su
   estado en `entity.data` y usa el grafo de uniones para propagarse.
-- **Agua**: empuje de Arquímedes y arrastre en un volumen; el sistema de campos
-  ya tiene la forma correcta para alojarlo.
+- **Agua**: empuje de Arquímedes en un volumen. El arrastre ya está resuelto en
+  `AirSystem`; bastaría con un fluido de densidad distinta dentro de una región.
 - **Fatiga**: daño acumulado por ciclos de carga, para que una estructura al
   límite acabe cediendo con el tiempo.
 - **Materiales dúctiles**: deformación permanente antes de la rotura, en vez de

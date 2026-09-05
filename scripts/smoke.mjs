@@ -53,6 +53,27 @@ const attempt = (fn, arg) =>
 
 const wait = (ms) => page.evaluate((d) => new Promise((r) => setTimeout(r, d)), ms);
 
+/**
+ * Advances simulated time by a fixed number of steps.
+ *
+ * Waiting on the wall clock measures the machine, not the simulation: this
+ * runner draws through software rasterisation and gets through roughly a tenth
+ * of real time, so every physical assertion written as "wait four seconds"
+ * silently becomes "wait four tenths of a second" and fails for reasons that
+ * have nothing to do with the code under test. Stepping explicitly measures
+ * what we actually mean.
+ */
+const advance = (seconds) =>
+  page.evaluate((s) => {
+    const app = globalThis.sandbox;
+    const steps = Math.round(s / app.sim.clock.fixedDelta);
+    for (let i = 0; i < steps; i++) app.sim.stepOnce();
+  }, seconds);
+
+/** One rendered frame, so the meshes catch up with the physics state. */
+const frame = () =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
 await page.goto('http://localhost:4319/', { waitUntil: 'load' });
 await page.waitForFunction(() => globalThis.sandbox !== undefined, { timeout: 90000 });
 await wait(2000);
@@ -84,7 +105,8 @@ const settle = await attempt(async (app) => {
       .map((e) => e.body.translation());
   const before = sample();
   const centre = before.reduce((a, p) => a + p.y, 0) / before.length;
-  await new Promise((r) => setTimeout(r, 4000));
+  const steps = Math.round(4 / app.sim.clock.fixedDelta);
+  for (let i = 0; i < steps; i++) app.sim.stepOnce();
   const after = sample();
   let maxTravel = 0;
   for (let i = 0; i < Math.min(before.length, after.length); i++) {
@@ -112,7 +134,8 @@ const blast = await attempt(async (app) => {
   target.set(0, 1.6, -6);
   const before = app.sim.entities.size;
   app.triggerPhenomenon('explosion', target, target.clone().setY(1), target.clone().setY(0));
-  await new Promise((r) => setTimeout(r, 3000));
+  const steps = Math.round(3 / app.sim.clock.fixedDelta);
+  for (let i = 0; i < steps; i++) app.sim.stepOnce();
   const bodies = [...app.sim.entities.values()];
   return {
     before,
@@ -149,12 +172,16 @@ const shielding = await attempt(async (app) => {
       position: new globalThis.Vector3(0, 0.4, 3),
       name: 'sonda',
     });
-    await new Promise((r) => setTimeout(r, 400));
+    // Scene queries — and so the blast's line-of-sight check — are only
+    // rebuilt inside a step, so the world has to run before it can be asked
+    // what is in the way.
+    for (let i = 0; i < 30; i++) app.sim.stepOnce();
+    const b0 = probe.body.linvel();
     const origin = new globalThis.Vector3(0, 1, -3);
     app.triggerPhenomenon('explosion', origin, origin.clone(), origin.clone());
-    await new Promise((r) => setTimeout(r, 120));
+    for (let i = 0; i < 4; i++) app.sim.stepOnce();
     const v = probe.body.linvel();
-    return Math.hypot(v.x, v.y, v.z);
+    return Math.hypot(v.x - b0.x, v.y - b0.y, v.z - b0.z);
   };
   const open = await run(false);
   const behindWall = await run(true);
@@ -173,12 +200,13 @@ check(
 const budget = await attempt(async (app) => {
   app.loadScenario('demolition');
   app.sim.settings.debrisBudget = 80;
-  await new Promise((r) => setTimeout(r, 400));
+  for (let i = 0; i < 30; i++) app.sim.stepOnce();
   const target = app.viewport.controls.target.clone().set(0, 3, 0);
   app.state.params['explosion.power'] = 16000;
   app.state.params['explosion.radius'] = 40;
   app.triggerPhenomenon('explosion', target, target.clone(), target.clone());
-  await new Promise((r) => setTimeout(r, 4000));
+  const steps = Math.round(4 / app.sim.clock.fixedDelta);
+  for (let i = 0; i < steps; i++) app.sim.stepOnce();
   return { debris: app.sim.debrisCount };
 });
 check('the debris budget holds', budget.debris <= 80, `${budget.debris} fragmentos vivos`);
@@ -194,7 +222,7 @@ const tooling = await attempt(async (app) => {
   app.state.placementScale = 1;
   const before = app.sim.entities.size;
   app.placePrefab('tower', new globalThis.Vector3(0, 0, 0));
-  await new Promise((r) => setTimeout(r, 500));
+  for (let i = 0; i < 30; i++) app.sim.stepOnce();
   return { before, after: app.sim.entities.size, tool: app.state.toolId };
 });
 check(
@@ -261,37 +289,58 @@ check(
   const moved = Math.hypot(after.x - dragged.x, after.y - dragged.y, after.z - dragged.z);
   check('the grab tool drags a body', moved > 0.5, `${moved.toFixed(2)} m`);
 
-  // Deleting through the tool, not through the API.
-  await page.evaluate(() => globalThis.sandbox.setTool('delete'));
+  // Deleting through the tool, not through the API. The world is paused
+  // first: aiming a click at a body that is still rolling, from screen
+  // coordinates computed a frame earlier, is a race rather than a test — and
+  // pausing exercises a real property, that the tools work on a frozen world.
+  await page.evaluate(() => {
+    const app = globalThis.sandbox;
+    for (let i = 0; i < 180; i++) app.sim.stepOnce();
+    app.sim.settings.paused = true;
+    app.setTool('delete');
+  });
+  await frame();
+
   const target = await page.evaluate((id) => {
     const app = globalThis.sandbox;
-    const t = app.sim.get(id).body.translation();
-    const v = new globalThis.Vector3(t.x, t.y, t.z).project(app.viewport.camera);
+    const mesh = app.view.meshOf(id);
+    const v = mesh.position.clone().project(app.viewport.camera);
     const rect = app.canvas.getBoundingClientRect();
     return {
       x: rect.left + ((v.x + 1) / 2) * rect.width,
       y: rect.top + ((1 - v.y) / 2) * rect.height,
     };
   }, dragged.id);
+
   await page.mouse.move(target.x, target.y);
+  const aim = await page.evaluate(() => globalThis.sandbox.state.hovered);
   await page.mouse.down();
   await page.mouse.up();
-  await wait(300);
-  const gone = await page.evaluate((id) => !globalThis.sandbox.sim.entities.has(id), dragged.id);
-  check('the delete tool removes a body', gone);
+  // Removal is queued and applied on the next update, not inside the event.
+  await frame();
+
+  const gone = await page.evaluate((id) => {
+    const app = globalThis.sandbox;
+    app.sim.settings.paused = false;
+    return !app.sim.entities.has(id);
+  }, dragged.id);
+  check(
+    'the delete tool removes a body',
+    gone,
+    gone ? '' : `el cursor señalaba ${aim}, no ${dragged.id}`,
+  );
 }
 
 // ---- 6. Save / load round trip ---------------------------------------------
 
 const roundTrip = await attempt(async (app) => {
   app.loadScenario('lab');
-  await new Promise((r) => setTimeout(r, 800));
+  for (let i = 0; i < 48; i++) app.sim.stepOnce();
   app.sim.settings.paused = true;
   const entities = app.sim.entities.size;
   const bonds = app.structure.count;
   const file = app.save();
   app.load(file);
-  await new Promise((r) => setTimeout(r, 300));
   const out = { entities, bonds, reloaded: app.sim.entities.size, reloadedBonds: app.structure.count };
   app.sim.settings.paused = false;
   return out;
@@ -308,7 +357,7 @@ check(
 for (const id of ['empty', 'demolition', 'lab', 'street']) {
   const outcome = await attempt(async (app, scenarioId) => {
     app.loadScenario(scenarioId);
-    await new Promise((r) => setTimeout(r, 600));
+    for (let i = 0; i < 36; i++) app.sim.stepOnce();
     return { entities: app.sim.entities.size };
   }, id);
   check(`scenario "${id}" builds`, outcome.ok, outcome.ok ? `${outcome.entities} cuerpos` : outcome.message);
@@ -328,7 +377,7 @@ for (const id of phenomenaIds) {
   const outcome = await attempt(async (app, phenomenonId) => {
     const at = app.viewport.controls.target.clone().set(0, 2, 0);
     app.triggerPhenomenon(phenomenonId, at, at.clone(), at.clone().set(1, 0, 0));
-    await new Promise((r) => setTimeout(r, 320));
+    for (let i = 0; i < 20; i++) app.sim.stepOnce();
     return {};
   }, id);
   check(`phenomenon "${id}" runs`, outcome.ok, outcome.message ?? '');
@@ -338,16 +387,18 @@ for (const id of phenomenaIds) {
 
 const driving = await attempt(async (app) => {
   app.loadScenario('street');
-  await new Promise((r) => setTimeout(r, 1500));
+  for (let i = 0; i < 60; i++) app.sim.stepOnce();
   const id = app.vehicles.active;
   if (id === null) {
     return { moved: 0, registered: false, note: `vehículos=${app.vehicles.vehicles.size}` };
   }
   const chassis = app.sim.get(id);
-  const start = chassis.body.translation();
+  const t0 = chassis.body.translation();
+  const start = { x: t0.x, y: t0.y, z: t0.z };
   const clock0 = app.sim.clock.elapsed;
   app.vehicles.input.throttle = 1;
-  await new Promise((r) => setTimeout(r, 4000));
+  const steps = Math.round(3 / app.sim.clock.fixedDelta);
+  for (let i = 0; i < steps; i++) app.sim.stepOnce();
   app.vehicles.input.throttle = 0;
   const end = chassis.body.translation();
   const v = chassis.body.linvel();

@@ -1,0 +1,76 @@
+# Comprueba y publica el laboratorio en GitHub Pages.
+#
+# El despliegue depende de que la comprobación pase: una escena que no se
+# sostiene o una explosión que no rompe nada son fallos de producto, y no tiene
+# sentido publicarlos.
+name: Publicar
+
+on:
+  push:
+    branches:
+      - main
+      - claude/sandbox-3d-physics-zb9wrz
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un despliegue a la vez; los push encolados se descartan salvo el último.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  comprobar:
+    name: Comprobar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Simulación
+        run: npm test
+
+  publicar:
+    name: Publicar
+    needs: comprobar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compilar
+        run: npm run build
+
+      # `enablement: true` activa Pages con origen «GitHub Actions» si aún no
+      # lo estaba, de modo que no haga falta tocar los ajustes a mano.
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: despliegue
+        uses: actions/deploy-pages@v4

@@ -13,6 +13,10 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
+  // Relative asset paths, so the same build works served from the root in
+  // development and from /<repo>/ on GitHub Pages, without the deploy having
+  // to know the repository's name.
+  base: './',
   build: {
     target: 'es2022',
     sourcemap: true,

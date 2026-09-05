@@ -4,7 +4,8 @@ import { Random } from '@/core/Random.ts';
 import { Simulation, type Entity, type EntityId } from '@/sim/Simulation.ts';
 import { DamageSystem } from '@/sim/systems/DamageSystem.ts';
 import { DebrisSystem } from '@/sim/systems/DebrisSystem.ts';
-import { ForceFieldSystem, applyDrag } from '@/sim/systems/ForceFieldSystem.ts';
+import { ForceFieldSystem } from '@/sim/systems/ForceFieldSystem.ts';
+import { AirSystem } from '@/sim/systems/AirSystem.ts';
 import { FractureSystem } from '@/sim/systems/FractureSystem.ts';
 import { StructureSystem } from '@/sim/systems/StructureSystem.ts';
 import { VehicleSystem, type Vehicle } from '@/sim/systems/VehicleSystem.ts';
@@ -41,6 +42,7 @@ export class Sandbox implements SandboxContext {
   readonly sim: Simulation;
   readonly structure: StructureSystem;
   readonly fields: ForceFieldSystem;
+  readonly air: AirSystem;
   readonly damage: DamageSystem;
   readonly fracture: FractureSystem;
   readonly debris: DebrisSystem;
@@ -79,6 +81,7 @@ export class Sandbox implements SandboxContext {
     this.sim = sim;
     this.structure = new StructureSystem(sim);
     this.fields = new ForceFieldSystem(sim);
+    this.air = new AirSystem(sim);
     this.damage = new DamageSystem(sim);
     this.fracture = new FractureSystem(sim);
     this.debris = new DebrisSystem(sim);
@@ -89,7 +92,6 @@ export class Sandbox implements SandboxContext {
     addGrid(this.viewport.scene);
 
     createGround(sim);
-    this.installSteadyWind();
     this.installFeedback();
     this.bindInput();
 
@@ -199,7 +201,6 @@ export class Sandbox implements SandboxContext {
     this.vehicles.active = null;
     this.sim.clear();
     createGround(this.sim);
-    this.installSteadyWind();
   }
 
   // ---- Persistence -------------------------------------------------------
@@ -221,7 +222,6 @@ export class Sandbox implements SandboxContext {
     this.vehicles.vehicles.clear();
     this.vehicles.active = null;
     deserialize(file, this.sim, this.structure);
-    this.installSteadyWind();
     this.notify(`Escena cargada · ${file.entities.length} cuerpos`);
     this.touch();
   }
@@ -238,28 +238,6 @@ export class Sandbox implements SandboxContext {
   }
 
   // ---- Ambient systems ---------------------------------------------------
-
-  /**
-   * Steady wind is a permanent field driven by the world settings, so it can be
-   * dialled from zero to a storm without ever being a special case.
-   */
-  private installSteadyWind(): void {
-    const air = new Vector3();
-    this.fields.add({
-      kind: 'ambient-wind',
-      label: 'Viento',
-      ttl: Infinity,
-      radius: Infinity,
-      apply: (entity, ctx) => {
-        const speed = ctx.sim.settings.windSpeed;
-        if (speed < 0.05) return;
-        const t = ctx.age;
-        const turbulence = 0.85 + 0.15 * Math.sin(t * 1.7 + entity.id * 0.3);
-        air.copy(ctx.sim.settings.windDirection).multiplyScalar(speed * turbulence);
-        applyDrag(entity, air);
-      },
-    });
-  }
 
   /** Camera shake and status messages driven by what the simulation reports. */
   private installFeedback(): void {

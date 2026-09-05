@@ -196,9 +196,14 @@ export class Simulation {
     if (options.linvel) desc.setLinvel(options.linvel.x, options.linvel.y, options.linvel.z);
     if (options.angvel) desc.setAngvel(options.angvel);
     if (options.ccd) desc.setCcdEnabled(true);
-    // Small amounts of damping keep debris from sliding forever on a flat
-    // plane, which otherwise never settles and never sleeps.
-    desc.setLinearDamping(0.04).setAngularDamping(0.08);
+    // Debris gets noticeably more damping than anything else. Real fragments
+    // lose energy fast to friction, deformation and sound; rigid bodies do
+    // not, so a heap of them skitters and jitters indefinitely instead of
+    // coming to rest. This is the standard compensation, and it costs nothing
+    // visible: damping is proportional to speed, so a fragment thrown by a
+    // blast still travels, it just does not fidget once it lands.
+    if (options.debris) desc.setLinearDamping(0.32).setAngularDamping(0.55);
+    else desc.setLinearDamping(0.04).setAngularDamping(0.08);
 
     const body = this.world.createRigidBody(desc);
 
@@ -346,7 +351,14 @@ export class Simulation {
     return steps;
   }
 
-  /** Single deterministic step, for tests and headless runs. */
+  /**
+   * Single deterministic step, for tests and headless runs.
+   *
+   * Reports `world:stepped` exactly like the frame-driven path. Anything
+   * mirroring the simulation — the renderer, above all — updates on that
+   * event, and a stepping path that stayed silent would leave those mirrors
+   * quietly showing the world as it was some number of steps ago.
+   */
   stepOnce(): void {
     const started = performance.now();
     const dt = this.clock.fixedDelta;
@@ -358,6 +370,7 @@ export class Simulation {
     this.clock.elapsed += dt;
     this.clock.ticks++;
     this.stepCost = performance.now() - started;
+    this.events.emit('world:stepped', { steps: 1 });
   }
 
   private readonly tmpPoint = new Vector3();

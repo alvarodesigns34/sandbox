@@ -155,6 +155,31 @@ en el instante en que algo se rompe, nunca por fotograma. Aun así, las fractura
 se reparten entre varios pasos: un edificio puede fallar cien cuerpos en el mismo
 instante y hacerlo todo en un fotograma se nota.
 
+## La atmósfera
+
+`AirSystem` aplica rozamiento aerodinámico real —cuadrático con la velocidad y
+proporcional al área proyectada media del cuerpo, no a su esfera envolvente— y
+existe porque sin él la destrucción se rompe de una forma que no es evidente
+hasta que se mide.
+
+Una explosión reparte impulso por unidad de área expuesta. El área crece con el
+cuadrado del tamaño y la masa con el cubo, así que cuanto más pequeño es el
+fragmento más rápido sale: unos cientos de metros por segundo es lo normal. Sin
+nada que los frene, media demolición acaba por encima del mapa, siguiéndose
+simulando, y el coste por paso no vuelve a bajar en toda la sesión. Con el
+rozamiento puesto y con el impulso limitado por la velocidad de partícula de la
+onda —no se puede acelerar algo más rápido que el gas que lo empuja— el mismo
+derrumbe pasa de 286 m/s a menos de 10, y de 8 ms por paso permanentes a 1,3.
+
+El dividendo es que el viento deja de ser una fuerza aplicada por igual a todo:
+un tablón vuela y una viga de acero no, porque el modelo distingue área de masa.
+
+En aire quieto solo se consideran los cuerpos genuinamente rápidos; por debajo
+de unos 20 m/s el rozamiento sobre un objeto denso es una corrección menor que
+la amortiguación ya aproxima, y cobrarla en cada paso a cada cuerpo penalizaría
+lo que se mueve a velocidad normal —un coche, sobre todo— sin ganar fidelidad.
+Con viento soplando entran todos, que es justamente para lo que está el viento.
+
 ## Presupuesto de escombro
 
 Cada fragmento es un cuerpo que el solver considera para siempre. Cuando el
@@ -201,4 +226,14 @@ número, y leer el manejador liberado se lleva el motor por delante.
   Chromium, incluidas las herramientas mediante eventos de ratón auténticos.
 
 El presupuesto de rendimiento está fijado como número en un test para que se
-pueda discutir, en vez de erosionarse un prefabricado cada vez.
+pueda discutir, en vez de erosionarse un prefabricado cada vez. Junto a él hay
+una comprobación más útil todavía: tras un derrumbe completo, al menos el 85 %
+de los escombros tiene que haberse detenido. Es la aserción que guarda el fallo
+descrito arriba, y el tipo de propiedad que un número de milisegundos no captura.
+
+Los tests de navegador avanzan la simulación paso a paso en vez de esperar
+tiempo de reloj. Esperar mide la máquina, no la simulación: el ejecutor de
+integración dibuja por software y recorre en torno a una décima parte del tiempo
+real, con lo que cualquier aserción escrita como «espera cuatro segundos» se
+convierte en silencio en cuatro décimas y falla por motivos que nada tienen que
+ver con el código.

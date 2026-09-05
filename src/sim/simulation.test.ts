@@ -139,11 +139,24 @@ describe('the simulated world', () => {
     };
 
     const big = await outcome(20000);
-    expect(big.debris, 'una carga grande debe demoler').toBeGreaterThan(40);
-    expect(big.survivors).toBeLessThan(big.placed * 0.75);
-
     const small = await outcome(900);
-    expect(small.debris, 'una carga pequeña no debe demoler').toBeLessThan(big.debris * 0.5);
+    console.log(
+      `carga grande: ${big.debris} escombros, baja ${big.drop.toFixed(2)} m · ` +
+        `carga pequeña: ${small.debris} escombros, baja ${small.drop.toFixed(2)} m`,
+    );
+
+    // The building comes down. Counting surviving *parts* is the wrong measure
+    // — a slab that fell four metres is still a slab — so the claim is about
+    // where the building ended up.
+    expect(big.debris, 'una carga grande debe romper').toBeGreaterThan(40);
+    expect(big.drop, 'una carga grande debe derribar el edificio').toBeGreaterThan(1.5);
+
+    // And a small one does not. This is the half of the test that matters:
+    // without it, "everything explodes" would pass.
+    expect(small.drop, 'una carga pequeña no debe derribarlo').toBeLessThan(big.drop * 0.3);
+    expect(small.survivors, 'una carga pequeña arrasa el edificio').toBeGreaterThan(
+      small.placed * 0.85,
+    );
   }, 120000);
 
   it('keeps debris within its budget', async () => {

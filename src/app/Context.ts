@@ -5,6 +5,7 @@ import type { Simulation, EntityId } from '@/sim/Simulation.ts';
 import type { DamageSystem } from '@/sim/systems/DamageSystem.ts';
 import type { DebrisSystem } from '@/sim/systems/DebrisSystem.ts';
 import type { ForceFieldSystem } from '@/sim/systems/ForceFieldSystem.ts';
+import type { AirSystem } from '@/sim/systems/AirSystem.ts';
 import type { FractureSystem } from '@/sim/systems/FractureSystem.ts';
 import type { StructureSystem } from '@/sim/systems/StructureSystem.ts';
 import type { VehicleSystem } from '@/sim/systems/VehicleSystem.ts';
@@ -47,6 +48,7 @@ export interface SandboxContext {
   readonly sim: Simulation;
   readonly structure: StructureSystem;
   readonly fields: ForceFieldSystem;
+  readonly air: AirSystem;
   readonly damage: DamageSystem;
   readonly fracture: FractureSystem;
   readonly debris: DebrisSystem;

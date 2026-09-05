@@ -69,6 +69,11 @@ fuerzas e impulsos reales, así que se combinan entre sí y con todo lo demás.
 material, fijar al mundo, construir piezas, colocar prefabricados y disparar
 fenómenos.
 
+**Atmósfera.** Rozamiento aerodinámico real: cuadrático con la velocidad y
+proporcional al área que el cuerpo presenta. Un tablón vuela con el viento y una
+viga de acero no, y los escombros de una explosión caen en vez de perderse en el
+cielo.
+
 **Fractura real por Voronoi.** Cuando algo se rompe, su volumen se reparte en
 celdas convexas sembradas alrededor del punto de impacto: las teselas cubren el
 original exactamente, sin huecos ni masa perdida, y los fragmentos son finos

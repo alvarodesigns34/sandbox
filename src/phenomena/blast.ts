@@ -28,6 +28,15 @@ function detonate(ctx: PhenomenonContext, def: PhenomenonDef, sign: 1 | -1): voi
   const origin = ctx.point.clone();
   const affected = sim.queryRadius(origin, radius);
 
+  // Nothing can be accelerated past the medium accelerating it. Specific
+  // impulse divided by mass diverges for small fragments — area grows as the
+  // square of size and mass as the cube — so without this a charge launches
+  // its own debris at several hundred metres per second, which is not what a
+  // demolition looks like and leaves half the rubble somewhere above the map.
+  // The cap stands in for the blast front's own particle velocity, and it
+  // scales with the charge rather than being a flat fudge.
+  const particleSpeed = 12 * Math.sqrt(power / 1000);
+
   for (const entity of affected) {
     if (entity.isStatic && !entity.material.breakable) continue;
 
@@ -48,7 +57,15 @@ function detonate(ctx: PhenomenonContext, def: PhenomenonDef, sign: 1 | -1): voi
     const core = Math.max(radius * 0.35, 0.5);
     const falloff = 1 / (1 + Math.pow(distance / core, 1.5));
     const area = entity.crossSection;
-    const magnitude = power * falloff * area * exposure;
+    // Two different quantities, and conflating them is a mistake worth
+    // naming. The *overpressure* — specific impulse, newton-seconds per square
+    // metre — is what damages: it does not care how heavy the thing it is
+    // pressing on happens to be. The *impulse* is what throws, and only that
+    // is subject to the particle-velocity ceiling. Capping both would mean a
+    // charge that cannot throw a slab also cannot crack it, which is the
+    // opposite of how blasts work on heavy structures.
+    const overpressure = power * falloff * exposure;
+    const magnitude = Math.min(overpressure * area, entity.mass * particleSpeed);
 
     if (!entity.isStatic) {
       impulse.copy(toEntity).multiplyScalar(magnitude * sign);
@@ -64,26 +81,33 @@ function detonate(ctx: PhenomenonContext, def: PhenomenonDef, sign: 1 | -1): voi
     // charge compares to a given material, and it is tuned so that a default
     // charge shatters brick at close range and only cracks concrete — which is
     // the distinction the whole material catalogue exists to express.
-    const pressure = magnitude / Math.max(area, 1e-3);
     const resistance = entity.material.impactStrength * entity.material.absorption * 30;
-    const hurt = ((pressure / resistance) * lethality) / 100;
+    const hurt = ((overpressure / resistance) * lethality) / 100;
     if (hurt > 0.001) {
       const contact = new Vector3(
         t.x - toEntity.x * entity.radius,
         t.y - toEntity.y * entity.radius,
         t.z - toEntity.z * entity.radius,
       );
-      damage.inflict(entity, hurt, contact, pressure * area);
+      damage.inflict(entity, hurt, contact, overpressure * area);
     }
   }
 
   // A short pressure wave follows the impulse, so loose debris keeps moving
   // outward for a moment instead of stopping the instant the impulse ends.
+  //
+  // The wave is moving *air*, so its speed is the blast's particle velocity —
+  // the same figure that caps the impulse above. Scaling it off the charge
+  // energy instead, as an air speed of `power × something`, produces a wind of
+  // a thousand metres per second for a large charge; drag is quadratic, so
+  // that does not merely push debris, it fires it out of the world and leaves
+  // the rubble in orbit for the rest of the session.
   const wind = new Vector3();
+  const waveLife = 0.45;
   ctx.fields.add({
     kind: 'blast-wave',
     label: 'Onda expansiva',
-    ttl: 0.45,
+    ttl: waveLife,
     origin,
     radius,
     apply(entity, fieldCtx) {
@@ -91,8 +115,8 @@ function detonate(ctx: PhenomenonContext, def: PhenomenonDef, sign: 1 | -1): voi
       wind.set(p.x - origin.x, p.y - origin.y, p.z - origin.z);
       const d = Math.max(wind.length(), 0.2);
       wind.divideScalar(d);
-      const decay = (1 - fieldCtx.age / 0.45) / (1 + d * 0.4);
-      wind.multiplyScalar(sign * power * 0.05 * decay);
+      const decay = (1 - fieldCtx.age / waveLife) / (1 + d * 0.25);
+      wind.multiplyScalar(sign * particleSpeed * decay);
       applyDrag(entity, wind, 1.2);
     },
   });
